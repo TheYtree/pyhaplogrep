@@ -1,0 +1,44 @@
+pyhaplogrep
+===========
+
+The MIT license in LICENSE covers this project's *code*.
+
+Bundled data files
+------------------
+The following files under src/pyhaplogrep/data/ are third-party data and are
+redistributed here with attribution:
+
+* tree.xml     -- PhyloTree, human mtDNA tree, rCRS build 17
+                  (phylotree-rcrs@17.2).
+                  Source: PhyloTree.org, Mannis van Oven.
+                  Please cite: van Oven M, Kayser M. 2009. Updated
+                  comprehensive phylogenetic tree of global human
+                  mitochondrial DNA variation. Hum Mutat 30(2):E386-E394.
+                  doi:10.1002/humu.20921
+
+* weights.txt  -- Per-mutation weights (selection-corrected mutation rates),
+                  as distributed by HaploGrep3.
+                  Derived from Soares P, et al. 2013. Correcting for
+                  purifying selection: an improved and powerful approach to
+                  ranking and dating mitochondrial DNA. Mol Biol Evol.
+                  HaploGrep3 is MIT-licensed (genepi/haplogrep3); the tree and
+                  weight files are redistributed here under those terms.
+
+* rCRS.fa      -- Revised Cambridge Reference Sequence, NC_012920.1
+                  (GenBank/ENA public domain sequence).
+
+The data files were extracted from the HaploGrep3 distribution
+(https://github.com/genepi/haplogrep3, MIT License).
+
+Acknowledgements
+----------------
+This tool re-implements the assignment approach of HaploGrep and HaploGrep3
+in pure Python. See:
+  * Kloss-Brandstätter A, et al. 2011. HaploGrep: a fast and reliable
+    algorithm for automatic classification of mitochondrial DNA haplogroups.
+    Hum Mutat 32(1):25-32.
+  * Schönherr S, et al. 2023. HaploGrep3: scaling up computation of
+    haplogroup-specific variant sets. (genepi/haplogrep3).
+
+HaploGrep and HaploGrep3 are independent projects and are not affiliated with
+pyhaplogrep.

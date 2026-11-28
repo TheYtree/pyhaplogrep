@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyhaplogrep"
+version = "0.1.0"
+description = "Pure-Python mtDNA haplogroup classification (no Java), driven by a PhyloTree-format tree."
+readme = "README.md"
+requires-python = ">=3.7"
+license = { text = "MIT" }
+authors = [{ name = "pyhaplogrep contributors" }]
+keywords = ["mtdna", "haplogroup", "phylotree", "genetics", "bioinformatics", "haplogrep"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/TheYtree/pyhaplogrep"
+
+[project.scripts]
+pyhaplogrep = "pyhaplogrep:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pyhaplogrep = ["data/*"]
