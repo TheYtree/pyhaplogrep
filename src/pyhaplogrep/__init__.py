@@ -8,13 +8,17 @@ tree.xml plus per-mutation weights.
 
 Tree: PhyloTree rCRS build 17 (phylotree-rcrs@17.2).
 
-Assignment logic (maligns to observed HaploGrep behaviour):
+Assignment logic (coverage-aware, mirrors observed HaploGrep behaviour):
   A haplogroup is only "pushed down" into a deeper clade when its defining
-  mutations are actually observed; unobserved (uncovered / reference)
-  mutations do not drive descent. Ranking score = found / (found + extra),
-  ties broken by found desc then depth asc (at equal evidence take the
-  shallower node = end of the evidence). Deterministic ordering avoids
-  float jitter from set hash order.
+  mutations are actually observed. Crucially, a defining mutation whose
+  position is *covered* (genotyped) but whose alternative is NOT observed is
+  reference-confirmed absent, and it penalises that clade (``conf``) so we do
+  not drift into subclades contradicted by reference calls (this is the
+  F1b1-vs-F1b1b over-call fix). Score = found / (found + extra + conf);
+  variant-only input carries no coverage, so conf == 0 and behaviour is
+  unchanged there. Ties broken by found desc then depth asc (at equal
+  evidence take the shallower node). Deterministic ordering avoids float
+  jitter from set hash order.
 """
 import os
 import re
@@ -22,7 +26,7 @@ import sys
 import argparse
 import xml.etree.ElementTree as ET
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 DEFAULT_W = 1.0
 
@@ -108,8 +112,12 @@ def read_gt_file(path):
             if not c[2].isdigit():
                 continue
             p = int(c[2])
-            cov.add(p)
-            raw.append((p, c[3].strip().upper()))
+            gt = c[3].strip().upper()
+            # Only callable genotypes count as "covered"; --/DI/./ are no-call
+            # and must NOT be treated as reference-confirmed.
+            if len(gt) == 2 and all(x in "ACGT" for x in gt):
+                cov.add(p)
+                raw.append((p, gt))
     return cov, raw
 
 
@@ -131,8 +139,16 @@ def obs_from_gt(raw, ref):
 
 
 def read_vcf(path):
-    """Parse an MT VCF into an observed-mutation set (SNVs only)."""
+    """Parse an MT VCF -> (observed mutations, covered positions).
+
+    A full-position VCF carries 0/0 reference calls: those positions were
+    genotyped and are reference (mutation definitively absent), so they are
+    recorded in ``cov`` and let classify() prune contradicted subclades.
+    No-call sites (./.) are not covered and are skipped entirely.
+    """
     obs = set()
+    cov = set()
+    nocall = {".", "./.", ".|.", ""}
     with open(path) as fh:
         for ln in fh:
             if ln.startswith("#"):
@@ -143,14 +159,21 @@ def read_vcf(path):
             if c[0] not in ("MT", "chrM", "M"):
                 continue
             gt = c[9].split(":")[0]
-            if gt in (".", "./.", ".|.", "0", "0/0"):
+            if gt in nocall:
                 continue
+            try:
+                pos = int(c[1])
+            except ValueError:
+                continue
+            cov.add(pos)
+            if gt in ("0", "0/0", "0|0"):
+                continue  # covered reference base -> not an observed mutation
             a0 = c[4].split(",")[0]
             if a0 in (".", "*"):
                 continue
             if len(c[3]) == 1 and len(a0) == 1:
                 obs.add(f"{c[1]}{a0}")
-    return obs
+    return obs, cov
 
 
 def read_fasta_variants(fa, ref):
@@ -175,23 +198,33 @@ def read_fasta_variants(fa, ref):
 # --------------------------------------------------------------------------- #
 # classification
 # --------------------------------------------------------------------------- #
-def classify(nodes, weights, observed):
+def classify(nodes, weights, observed, covered=None):
     """Return (best, top3, private) for an observed-mutation set.
 
     best = (score, found, extra, name, depth)
+
+    ``covered`` = positions that were genotyped. A defining mutation on a
+    node's path whose position is covered but whose mutation is NOT observed
+    is *definitively absent* (reference-confirmed) -> it penalises that node
+    (``conf``), preventing descent into subclades contradicted by reference
+    calls. Score = found / (found + extra + conf); with no coverage info
+    (variant-only input) conf == 0 and behaviour is unchanged.
     """
+    cov = covered or set()
     obs_sorted = sorted(observed)
     results = []
     for name, nd in nodes.items():
         E = nd["path"]
-        found = extra = 0.0
+        found = extra = conf = 0.0
         for m in sorted(E):
             if m in observed:
                 found += weights.get(m, DEFAULT_W)
+            elif pos_of(m) in cov:
+                conf += weights.get(m, DEFAULT_W)
         for m in obs_sorted:
             if m not in E:
                 extra += weights.get(m, DEFAULT_W)
-        denom = found + extra
+        denom = found + extra + conf
         score = found / denom if denom > 0 else 0.0
         results.append((round(score, 6), round(found, 4), round(extra, 4),
                         name, nd["depth"]))
@@ -255,7 +288,7 @@ def main(argv=None):
         if not ref_p:
             sys.exit("error: --chip needs --ref (or bundled data/rCRS.fa)")
         ref = load_fasta_seq(ref_p)
-        _, raw = read_gt_file(a.chip)
+        cov, raw = read_gt_file(a.chip)
         obs = obs_from_gt(raw, ref)
         src = a.chip
     elif a.fasta:
@@ -264,12 +297,13 @@ def main(argv=None):
             sys.exit("error: --fasta needs --ref (or bundled data/rCRS.fa)")
         ref = load_fasta_seq(ref_p)
         obs = read_fasta_variants(a.fasta, ref)
+        cov = set(range(1, len(ref) + 1))  # full consensus = full coverage
         src = a.fasta
     else:
-        obs = read_vcf(a.vcf)
+        obs, cov = read_vcf(a.vcf)
         src = a.vcf
 
-    best, tops, priv = classify(nodes, weights, obs)
+    best, tops, priv = classify(nodes, weights, obs, cov)
     score, found, extra, name, depth = best
     samp = a.sample or os.path.basename(src or "sample")
 
